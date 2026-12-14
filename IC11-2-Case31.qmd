@@ -321,6 +321,5 @@ Members are mostly positive about how the credit union is managed. Accuracy of s
 
 ## Appendix {.unnumbered}
 
-- [GitHub Pages report](https://daisyxhernandez20-oss.github.io/REPO-NAME/FILENAME.html)
-- [GitHub Repo for Case 31](https://github.com/daisyxhernandez20-oss/REPO-NAME)
-
+- [GitHub Pages report](https://daisyxhernandez20-oss.github.io/ibm6500-case31/IC11-2-Case31.html)
+- [GitHub Repo for Case 31](https://github.com/daisyxhernandez20-oss/ibm6500-case31)
