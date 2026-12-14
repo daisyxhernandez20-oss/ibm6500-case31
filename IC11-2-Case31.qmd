@@ -1,0 +1,326 @@
+---
+title: "IC11-2-Case 31 - Summary of Data Analysis: R1, R2, R5, & R6"
+subtitle: "Employees Federal Credit Union"
+author: "Daisy Hernandez"
+institute: "MSDM, Cal Poly Pomona"
+date: today
+format:
+  revealjs:
+    theme: simple
+    width: 1600
+    height: 900
+    slide-number: true
+    scrollable: true
+    smaller: true
+    code-fold: true
+    code-overflow: wrap
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Overview
+
+- **Goal:** Use the Case 31 member survey to explain why people join (R1), why they borrow elsewhere (R2), how aware they are of services (R5), and how they rate the way the credit union is run (R6).
+- **Data:** cleaned Case 31 survey file from IC10-2-1
+- **Method:** describe each question with frequencies, percentages, and means, then use one-sample t-tests against the scale midpoint to check the results
+
+| Code | Research question |
+|------|-------------------|
+| R1 | Why do people join the Credit Union? |
+| R2 | Why do members use other financial institutions when they need to borrow funds? |
+| R5 | How well are members aware of the services offered? |
+| R6 | What are members' attitudes and beliefs about how effectively the credit union is operated? |
+
+```{r}
+#| label: setup
+library(tidyverse)
+library(haven)
+library(gt)
+library(psych)
+
+data <- read_sav("Case 31 Data_efcu_1_DH_cleaned.sav")
+dim(data)
+
+pct <- function(x) paste0(round(x, 1), "%")
+fmt_p <- function(p) format.pval(p, digits = 3, eps = .001)
+```
+
+# R1: Why Do People Join?
+
+## R1: Savings Rate Ratings
+
+- **Variable:** Q7r, members' rating of the savings rates (1 = very low, 5 = very high)
+- This is the only item in the data tied to R1, so it speaks to one possible reason for joining.
+
+```{r}
+#| label: r1-data
+q7 <- as.numeric(data$q7r)
+q7_clean <- q7[!is.na(q7)]
+
+r1_freq <- tibble(rating = q7_clean) |>
+  count(rating) |>
+  mutate(
+    label = factor(rating, levels = 1:5,
+                   labels = c("Very low", "Low", "Average", "High", "Very high")),
+    percent = 100 * n / sum(n)
+  )
+
+r1_t <- t.test(q7_clean, mu = 3)
+pct_average <- r1_freq$percent[r1_freq$rating == 3]
+```
+
+```{r}
+#| label: fig-r1
+#| fig-cap: "How members rate the savings rates"
+#| fig-width: 10
+#| fig-height: 4.5
+ggplot(r1_freq, aes(x = label, y = percent)) +
+  geom_col(fill = "steelblue") +
+  geom_text(aes(label = pct(percent)), vjust = -0.4, size = 5) +
+  labs(x = NULL, y = "Percent of members") +
+  theme_minimal(base_size = 16)
+```
+
+## R1: Summary Statistics and t-Test
+
+```{r}
+#| label: tbl-r1-summary
+#| tbl-cap: "Summary statistics for Q7r"
+tibble(
+  n = length(q7_clean),
+  mean = mean(q7_clean),
+  median = median(q7_clean),
+  sd = sd(q7_clean),
+  skew = psych::skew(q7_clean)
+) |>
+  mutate(across(everything(), \(x) round(x, 2))) |>
+  gt()
+```
+
+```{r}
+#| label: r1-ttest
+# Test value 3 = "Average"
+r1_t
+```
+
+## R1: What It Means
+
+Savings rates are seen as ordinary, not as a selling point. `r pct(pct_average)` of members picked "average," and the mean rating of `r round(mean(q7_clean), 2)` is very close to the midpoint (@fig-r1, @tbl-r1-summary). The t-test shows no meaningful difference from 3 (t(`r r1_t$parameter`) = `r round(r1_t$statistic, 2)`, p = `r fmt_p(r1_t$p.value)`). Rates are probably not what draws people in, but they don't seem to push anyone away. Because this rests on a single item, other reasons for joining aren't captured here.
+
+# R2: Why Borrow Elsewhere?
+
+## R2: Data Check
+
+- **Variables:** Q28 and Q29 (reasons for borrowing from other institutions)
+- **Planned analysis:** frequencies and percentages
+
+```{r}
+#| label: r2-check
+r2_present <- c("q28", "q29") %in% names(data)
+setNames(r2_present, c("q28", "q29"))
+```
+
+```{r}
+#| label: tbl-r2-frequencies
+#| eval: false
+# Change eval to true if Q28 is in your data file
+data |>
+  mutate(q28 = as.numeric(q28)) |>
+  filter(!is.na(q28)) |>
+  count(q28) |>
+  mutate(percent = round(100 * n / sum(n), 1)) |>
+  gt()
+```
+
+## R2: What It Means
+
+`r if (any(r2_present)) "At least one of the R2 items is in the file, so the frequency table above can be run to answer this question." else "R2 can't be answered with this data set. The file jumps from Q27 to Q30, so Q28 and Q29, the two questions about borrowing at other institutions, were never included. Answering R2 would require the full survey responses for those items."`
+
+# R5: Awareness of Services
+
+## R5: Awareness and Use
+
+- **Variables:** Q13r through Q26r (14 services)
+- **Scale:** 1 = unaware, 2 = aware but not used, 3 = aware and used
+
+```{r}
+#| label: r5-data
+service_names <- tribble(
+  ~service, ~service_name,
+  "q13r", "Regular share accounts",
+  "q14r", "Special subaccounts",
+  "q15r", "Christmas club accounts",
+  "q16r", "Individual retirement accounts",
+  "q17r", "MasterCard credit cards",
+  "q18r", "Signature loans",
+  "q19r", "New car loans",
+  "q20r", "Late model car loans",
+  "q21r", "Older model car loans",
+  "q22r", "Household goods and appliance loans",
+  "q23r", "Recreational loans",
+  "q24r", "Share collateralized loans",
+  "q25r", "IRA loans",
+  "q26r", "Line of credit loans"
+)
+
+awareness <- data |>
+  select(matches("^q(1[3-9]|2[0-6])r$")) |>
+  mutate(across(everything(), as.numeric)) |>
+  pivot_longer(everything(), names_to = "service", values_to = "code") |>
+  filter(!is.na(code)) |>
+  count(service, code) |>
+  group_by(service) |>
+  mutate(percent = 100 * n / sum(n)) |>
+  ungroup() |>
+  left_join(service_names, by = "service")
+
+r5_summary <- awareness |>
+  group_by(service_name) |>
+  summarise(
+    unaware = sum(percent[code == 1]),
+    aware_not_used = sum(percent[code == 2]),
+    used = sum(percent[code == 3]),
+    .groups = "drop"
+  ) |>
+  mutate(aware_total = aware_not_used + used) |>
+  arrange(desc(aware_total))
+
+most_used <- slice_max(r5_summary, used, n = 1)
+least_aware <- slice_max(r5_summary, unaware, n = 3)
+most_aware <- slice_max(r5_summary, aware_total, n = 1, with_ties = FALSE)
+```
+
+```{r}
+#| label: fig-r5-awareness
+#| fig-cap: "Awareness and use of each service (percent of members)"
+#| fig-width: 12
+#| fig-height: 6.5
+awareness |>
+  mutate(
+    status = factor(code, levels = 1:3,
+                    labels = c("Unaware", "Aware, not used", "Aware and used")),
+    service_name = factor(service_name, levels = rev(r5_summary$service_name))
+  ) |>
+  ggplot(aes(x = percent, y = service_name, fill = status)) +
+  geom_col() +
+  scale_fill_manual(values = c("grey75", "#9ecae1", "#2171b5")) +
+  labs(x = "Percent of members", y = NULL, fill = NULL) +
+  theme_minimal(base_size = 16) +
+  theme(legend.position = "bottom")
+```
+
+## R5: Summary Table
+
+```{r}
+#| label: tbl-r5-summary
+#| tbl-cap: "Percent of members by awareness level, sorted by total awareness"
+r5_summary |>
+  select(Service = service_name, Unaware = unaware,
+         `Aware, not used` = aware_not_used, `Aware and used` = used,
+         `Total aware` = aware_total) |>
+  gt() |>
+  fmt_number(columns = -Service, decimals = 1)
+```
+
+### R5: What It Means
+
+Members know the loan products best. Every member (100%) is aware of line of credit loans, but most have never used one (@fig-r5-awareness, @tbl-r5-summary). That pattern repeats across most loans: the largest group knows about the service but hasn't used it. MasterCard credit cards are the most used service, at 43.8% of members. Awareness is lowest for regular share accounts (64.8% unaware), IRA loans (60.9%), and share collateralized loans (53.9%). The share account result is surprising, since it is a core product, so it should be the first priority for member outreach, along with IRA loans.
+
+# R6: Views on How the Credit Union Is Run
+
+## R6: Descriptive Statistics
+
+- **Variables:** Q10r (statement accuracy), Q31 to Q34 (confidentiality, loan speed, meeting needs, easy applications), Q37r (overall management)
+
+```{r}
+#| label: r6-reliability
+r6_alpha <- psych::alpha(
+  data |> select(q30:q34) |> mutate(across(everything(), as.numeric)),
+  check.keys = TRUE
+)$total$raw_alpha
+```
+
+- **Reliability:** Cronbach's alpha for Q30 to Q34 is `r round(r6_alpha, 2)`, which is too low to combine them into one index, so each item is reported on its own.
+
+```{r}
+#| label: tbl-r6-descriptives
+#| tbl-cap: "Operational effectiveness items"
+r6_items <- c("q10r", "q31", "q32", "q33", "q34", "q37r")
+r6_labels <- c(
+  q10r = "Accuracy of statements", q31 = "Keeps information confidential",
+  q32 = "Prompt in processing loans", q33 = "Services meet members' needs",
+  q34 = "Loan applications easy", q37r = "Overall management rating"
+)
+# Favorable = top two points on each scale
+favorable_cut <- c(q10r = 3, q31 = 4, q32 = 4, q33 = 4, q34 = 4, q37r = 4)
+midpoints <- c(q10r = 2.5, q31 = 3, q32 = 3, q33 = 3, q34 = 3, q37r = 3)
+
+r6_summary <- map_dfr(r6_items, \(v) {
+  x <- as.numeric(data[[v]])
+  tt <- t.test(x, mu = midpoints[[v]])
+  tibble(
+    item = r6_labels[[v]],
+    n = sum(!is.na(x)),
+    mean = mean(x, na.rm = TRUE),
+    sd = sd(x, na.rm = TRUE),
+    pct_favorable = 100 * mean(x >= favorable_cut[[v]], na.rm = TRUE),
+    midpoint = midpoints[[v]],
+    t = unname(tt$statistic),
+    df = unname(tt$parameter),
+    p = tt$p.value
+  )
+}) |>
+  arrange(desc(pct_favorable))
+
+r6_summary |>
+  select(item, n, mean, sd, pct_favorable) |>
+  gt() |>
+  fmt_number(columns = c(mean, sd, pct_favorable), decimals = 2)
+```
+
+## R6: Favorable Ratings
+
+```{r}
+#| label: fig-r6
+#| fig-cap: "Percent of members giving a favorable rating"
+#| fig-width: 11
+#| fig-height: 5
+ggplot(r6_summary, aes(x = pct_favorable, y = fct_reorder(item, pct_favorable))) +
+  geom_col(fill = "steelblue") +
+  geom_text(aes(label = pct(pct_favorable)), hjust = -0.1, size = 5) +
+  scale_x_continuous(limits = c(0, 105)) +
+  labs(x = "Percent favorable", y = NULL) +
+  theme_minimal(base_size = 16)
+```
+
+## R6: One-Sample t-Tests
+
+```{r}
+#| label: tbl-r6-ttests
+#| tbl-cap: "One-sample t-tests against each scale's midpoint"
+r6_summary |>
+  transmute(item, midpoint, t = round(t, 2), df, p = fmt_p(p)) |>
+  gt()
+```
+
+## R6: What It Means
+
+Members are mostly positive about how the credit union is managed. Accuracy of statements gets the most favorable ratings (95.3%), followed by overall management (84.3%) and keeping information confidential (78.1%) (@fig-r6, @tbl-r6-descriptives). The lowest ratings are for how easy loan applications are (57.8%), how well services meet members' needs (59.4%), and how promptly loans are processed (60.2%). Every item is still significantly above its midpoint (t from 6.66 to 17.15, all p < .001; @tbl-r6-ttests). Statement accuracy uses a 4-point scale, so its mean shouldn't be compared directly with the 5-point items. The loan process is where the credit union has the most room to improve.
+
+# Conclusion
+
+## Key Takeaways
+
+- **R1:** Savings rates are rated as average, so they are neither a strong draw nor a reason to stay away.
+- **R2:** This question can't be answered, because the data file doesn't include Q28 and Q29.
+- **R5:** Members know about the loan products but often haven't used them. The services with the lowest awareness are the best targets for promotion.
+- **R6:** Members rate operations favorably overall. The weakest areas are the loan application and approval process.
+
+## Appendix {.unnumbered}
+
+- [GitHub Pages report](https://daisyxhernandez20-oss.github.io/REPO-NAME/FILENAME.html)
+- [GitHub Repo for Case 31](https://github.com/daisyxhernandez20-oss/REPO-NAME)
+
